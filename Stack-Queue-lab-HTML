@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Questly | Stack &amp; Queue Lab</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: Arial, sans-serif; }
+    :root {
+      --bg: #090d16;
+      --panel: #111827;
+      --panel-2: #0b1120;
+      --border: #25324b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #4ade80;
+      --err: #f87171;
+    }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      padding: 16px;
+      display: grid;
+      place-items: center;
+    }
+    .app {
+      width: 100%;
+      max-width: 720px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      display: grid;
+      gap: 16px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    h1 { font-size: 1.25rem; }
+    .subtitle { font-size: 0.9rem; color: var(--muted); }
+    .controls {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    input, select, button {
+      border-radius: 9px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: var(--text);
+      padding: 9px 12px;
+      font-size: 0.92rem;
+    }
+    input, select {
+      background: var(--panel-2);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    input { width: 120px; }
+    button { font-weight: 600; cursor: pointer; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #04131c; }
+    .stage {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      min-height: 112px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      overflow-x: auto;
+    }
+    .node {
+      min-width: 68px;
+      padding: 10px 8px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      text-align: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .node.head {
+      border-color: var(--accent);
+      background: #0c4a6e;
+    }
+    .node small {
+      display: block;
+      font-size: 0.7rem;
+      color: var(--muted);
+      margin-bottom: 2px;
+    }
+    .meta {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 0.88rem;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .status.ok { color: var(--ok); }
+    .status.err { color: var(--err); }
+    .log {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      max-height: 140px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      color: #cbd5e1;
+      display: grid;
+      gap: 4px;
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <div>
+        <h1>CSE Lab: Stack &amp; Queue Visualizer</h1>
+        <p class="subtitle">Data Structures LIFO/FIFO buffer, boundary checks, and trace</p>
+      </div>
+      <select id="modeSelect" aria-label="Structure mode">
+        <option value="STACK">Stack (LIFO)</option>
+        <option value="QUEUE">Queue (FIFO)</option>
+      </select>
+    </header>
+
+    <div class="controls">
+      <input id="valInput" type="text" maxlength="8" placeholder="Value (e.g. A)" value="10">
+      <button id="pushBtn" class="primary" type="button">Push / Enqueue</button>
+      <button id="popBtn" type="button">Pop / Dequeue</button>
+      <button id="peekBtn" type="button">Peek</button>
+      <button id="clearBtn" type="button">Clear</button>
+    </div>
+
+    <div id="stage" class="stage" aria-label="Structure elements"></div>
+
+    <div class="meta">
+      <span id="sizeInfo">Size: 0 / 8</span>
+      <span id="status" class="status" aria-live="polite">Ready</span>
+    </div>
+
+    <div id="log" class="log"></div>
+  </main>
+
+  <script>
+    const MAX_SIZE = 8;
+    const modeSelect = document.getElementById("modeSelect");
+    const valInput = document.getElementById("valInput");
+    const stageEl = document.getElementById("stage");
+    const sizeInfo = document.getElementById("sizeInfo");
+    const statusEl = document.getElementById("status");
+    const logEl = document.getElementById("log");
+
+    let items = [];
+    let logs = [];
+
+    function setStatus(msg, type = "") {
+      statusEl.textContent = msg;
+      statusEl.className = `status ${type}`.trim();
+    }
+
+    function addLog(entry) {
+      logs.unshift(entry);
+      if (logs.length > 25) logs.pop();
+    }
+
+    function render() {
+      const mode = modeSelect.value;
+      stageEl.innerHTML = "";
+
+      if (!items.length) {
+        stageEl.innerHTML = `<span class="subtitle">Empty ${mode === "STACK" ? "stack" : "queue"}</span>`;
+      } else {
+        const ordered = mode === "STACK" ? [...items].reverse() : items;
+        ordered.forEach((val, idx) => {
+          const el = document.createElement("div");
+          const isTag = mode === "STACK"
+            ? (idx === 0 ? "TOP" : "")
+            : (idx === 0 && items.length === 1 ? "FRONT/REAR" : idx === 0 ? "FRONT" : idx === items.length - 1 ? "REAR" : "");
+          el.className = `node ${isTag ? "head" : ""}`;
+          el.innerHTML = `<small>${isTag || `#${idx}`}</small>${val}`;
+          stageEl.appendChild(el);
+        });
+      }
+
+      sizeInfo.textContent = `Size: ${items.length} / ${MAX_SIZE}`;
+      logEl.innerHTML = logs.length ? logs.map((l) => `<div>${l}</div>`).join("") : `<div class="subtitle">No operations yet.</div>`;
+    }
+
+    document.getElementById("pushBtn").addEventListener("click", () => {
+      const val = valInput.value.trim();
+      if (!val) {
+        setStatus("Enter a value first", "err");
+        return;
+      }
+      if (items.length >= MAX_SIZE) {
+        setStatus("Overflow: capacity reached", "err");
+        addLog(`OVERFLOW on ${val}`);
+        render();
+        return;
+      }
+      items.push(val);
+      const op = modeSelect.value === "STACK" ? "PUSH" : "ENQUEUE";
+      setStatus(`${op} ${val}`, "ok");
+      addLog(`${op} -> ${val}`);
+      render();
+    });
+
+    document.getElementById("popBtn").addEventListener("click", () => {
+      if (!items.length) {
+        setStatus("Underflow: structure is empty", "err");
+        addLog("UNDERFLOW");
+        render();
+        return;
+      }
+      const mode = modeSelect.value;
+      const removed = mode === "STACK" ? items.pop() : items.shift();
+      const op = mode === "STACK" ? "POP" : "DEQUEUE";
+      setStatus(`${op} ${removed}`, "ok");
+      addLog(`${op} <- ${removed}`);
+      render();
+    });
+
+    document.getElementById("peekBtn").addEventListener("click", () => {
+      if (!items.length) {
+        setStatus("Nothing to peek", "err");
+        return;
+      }
+      const mode = modeSelect.value;
+      const val = mode === "STACK" ? items[items.length - 1] : items[0];
+      setStatus(`PEEK: ${val}`, "ok");
+      addLog(`PEEK -> ${val}`);
+      render();
+    });
+
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      items = [];
+      setStatus("Cleared", "ok");
+      addLog("CLEAR");
+      render();
+    });
+
+    modeSelect.addEventListener("change", () => {
+      setStatus(`Switched to ${modeSelect.value}`);
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
